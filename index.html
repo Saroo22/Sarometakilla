@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Czyste zdjęcia</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f6f6f3;--card:#fff;--text:#1c1c1a;--muted:#6b6b66;--accent:#1f7a5a;--accent-text:#fff;--border:#e2e2dc;--ok:#1f7a5a;--bad:#b3402a}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141413;--card:#1f1f1d;--text:#f1f1ec;--muted:#9a9a93;--accent:#3fb98a;--accent-text:#0c1a14;--border:#33332f;--ok:#3fb98a;--bad:#f09474}}
+:root[data-theme="dark"]{--bg:#141413;--card:#1f1f1d;--text:#f1f1ec;--muted:#9a9a93;--accent:#3fb98a;--accent-text:#0c1a14;--border:#33332f;--ok:#3fb98a;--bad:#f09474}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:20px 16px 40px;max-width:560px;margin-inline:auto}
+h1{font-size:1.5rem;margin:8px 0 4px}
+p.sub{color:var(--muted);margin:0 0 18px;line-height:1.4}
+.row{display:flex;gap:10px}
+.btn{display:block;flex:1;padding:15px 8px;border-radius:14px;border:0;background:var(--accent);color:var(--accent-text);font-size:1rem;font-weight:600;text-align:center;cursor:pointer;font-family:inherit}
+.btn.sec{background:var(--card);color:var(--text);border:1px solid var(--border)}
+.btn.small{padding:12px 8px;font-size:.92rem}
+input[type=file]{display:none}
+#acts{display:none;margin-top:12px}
+.item{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:12px;display:flex;gap:12px;align-items:center}
+.item img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:var(--border);flex:none}
+.info{flex:1;min-width:0;font-size:.9rem}
+.info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.info span{color:var(--muted)}
+.tag{display:block;font-size:.8rem;margin-top:4px;line-height:1.35;color:var(--muted)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.item a{color:var(--accent);font-weight:600;text-decoration:none;font-size:.9rem}
+.badge{font-size:.7rem;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-right:6px}
+.note{color:var(--muted);font-size:.85rem;margin-top:18px;line-height:1.45}
+#ov{display:none;position:fixed;inset:0;background:var(--bg);z-index:50;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
+#ov.on{display:block}
+#ov h2{font-size:1.15rem;margin:0 0 6px}
+#ov p{color:var(--muted);margin:0 0 14px;line-height:1.4}
+#ov img{display:block;width:100%;height:auto;border-radius:10px;margin:0 0 6px}
+#ov .cap{font-size:.8rem;color:var(--muted);margin:0 0 18px}
+</style>
+</head>
+<body>
+<h1>Czyste zdjęcia</h1>
+<p class="sub">Usuwa EXIF, GPS, XMP i IPTC bez ponownej kompresji, więc jakość zostaje taka sama. Zdjęcia nie opuszczają telefonu.</p>
+
+<div class="row">
+  <label class="btn" for="f">Wyczyść zdjęcia</label>
+  <label class="btn sec" for="c">Sprawdź metadane</label>
+</div>
+<input id="f" type="file" accept="image/jpeg,image/png" multiple>
+<input id="c" type="file" accept="image/jpeg,image/png" multiple>
+
+<p class="note" style="margin:8px 0 0">Przy wielu zdjęciach iPhone najpierw je „przygotowuje”, co może potrwać kilkanaście sekund. Wybieraj po 10–15 sztuk.</p>
+<div id="acts">
+  <div class="row">
+    <button class="btn small" id="zipAll">Pobierz wszystko (ZIP)</button>
+    <button class="btn small sec" id="saveAll">Zapisz po kolei</button>
+  </div>
+</div>
+<div class="note" id="msg"></div>
+<div id="list"></div>
+
+<p class="note">„Sprawdź metadane” tylko analizuje wybrane zdjęcia i niczego nie zmienia. „Pobierz wszystko” daje jedno archiwum ZIP: w aplikacji Pliki rozpakuj je i zapisz zdjęcia do Zdjęć. „Zapisz po kolei” otwiera każde zdjęcie osobno, a po przytrzymaniu palcem możesz je dodać do Zdjęć.</p>
+
+<div id="ov">
+  <button class="btn sec" id="ovClose" style="width:100%;flex:none;margin:0 0 16px">← Wróć</button>
+  <h2>Przytrzymaj zdjęcie palcem</h2>
+  <p>Wybierz „Zapisz do Zdjęć”. To czysta wersja bez metadanych, w oryginalnej jakości.</p>
+  <div id="ovList"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const results = [];
+
+const TN={0x010E:"opis zdjęcia",0x0131:"oprogramowanie",0x013B:"autor",0x8298:"prawa autorskie",0x927C:"dane producenta",0x9286:"komentarz",0xA005:"interoperacyjność",0x9201:"czas naświetlania",0x9202:"przysłona",0x8827:"ISO",0x9209:"lampa błyskowa",0x920A:"ogniskowa",0xA402:"tryb ekspozycji",0xA403:"balans bieli",0xA405:"ogniskowa 35 mm",0xA433:"producent obiektywu",0x9010:"strefa czasowa",0x9011:"strefa czasowa",0x9012:"strefa czasowa",0xA420:"unikalny numer zdjęcia",0xA430:"właściciel aparatu",0xA431:"numer seryjny",0x0100:"szerokość",0x0101:"wysokość",0x011C:"układ danych",0xA406:"typ sceny"};
+function tagName(t){return TN[t]||("pole 0x"+t.toString(16).toUpperCase());}
+function readExif(t){
+  const r={make:"",model:"",date:"",lens:"",gps:false,other:0,names:[],orientation:1};
+  try{
+    const le=t[0]===0x49, dv=new DataView(t.buffer,t.byteOffset,t.byteLength);
+    const g16=o=>dv.getUint16(o,le), g32=o=>dv.getUint32(o,le);
+    const str=e=>{ const n=g32(e+4), off=n>4?g32(e+8):e+8; let s=""; for(let k=0;k<n-1&&off+k<t.length;k++){ const c=t[off+k]; if(!c)break; s+=String.fromCharCode(c); } return s; };
+    const ok=new Set([0x0112,0x011A,0x011B,0x0128,0x8769,0x0213,0xA002,0xA003,0xA001,0x9000,0x9101,0xA000]);
+    const walk=(ifd,fn)=>{ const n=g16(ifd); for(let k=0;k<n;k++){ const e=ifd+2+k*12; fn(g16(e),e); } };
+    let ptr=0;
+    walk(g32(4),(tag,e)=>{
+      if(tag===0x010F)r.make=str(e); else if(tag===0x0110)r.model=str(e); else if(tag===0x0132)r.date=str(e);
+      else if(tag===0x8825)r.gps=true; else if(tag===0x8769)ptr=g32(e+8); else if(tag===0x0112)r.orientation=g16(e+8);
+      if(!ok.has(tag)&&![0x010F,0x0110,0x0132,0x8825].includes(tag)){r.other++;r.names.push(tagName(tag));}
+    });
+    if(ptr) walk(ptr,(tag,e)=>{
+      if(tag===0x9003)r.date=str(e); else if(tag===0xA434)r.lens=str(e);
+      else if(!ok.has(tag)&&tag!==0x9003&&tag!==0xA434&&tag!==0x9004){r.other++;r.names.push(tagName(tag));}
+    });
+  }catch(_){}
+  return r;
+}
+function exifFound(x,found){
+  if(x.gps)found.push("lokalizacja GPS");
+  const mm=[x.make,x.model].filter(Boolean).join(" "); if(mm)found.push("model: "+mm);
+  if(x.date)found.push("data zdjęcia: "+x.date);
+  if(x.lens)found.push("obiektyw");
+  if(x.other)found.push("inne pola EXIF: "+[...new Set(x.names)].join(", "));
+}
+function checkBytes(b){
+  const found=[]; let orientation=1;
+  if(b[0]===0xFF&&b[1]===0xD8){
+    let i=2;
+    while(i<b.length-3){
+      if(b[i]!==0xFF)break;
+      const m=b[i+1];
+      if(m===0xFF){i++;continue;}
+      if(m===0xDA){ const e=b.lastIndexOf(0xD9); const tail=b.length-(e+1); if(tail>0)found.push("dane doklejone za obrazem"); break; }
+      if(m===0xD8||(m>=0xD0&&m<=0xD7)||m===0x01){i+=2;continue;}
+      const L=(b[i+2]<<8)|b[i+3], s=b.subarray(i,i+2+L);
+      if(m===0xE1){
+        if(s[4]===0x45&&s[5]===0x78&&s[6]===0x69&&s[7]===0x66){ const x=readExif(s.subarray(10)); orientation=x.orientation; exifFound(x,found); }
+        else found.push("XMP (opisy, edycje)");
+      } else if(m===0xED){ if(L>64)found.push("IPTC / Photoshop"); }
+      else if(m===0xE2){ if(String.fromCharCode(...s.subarray(4,15))!=="ICC_PROFILE")found.push("dodatkowe dane Apple"); }
+      else if(m===0xFE){ found.push("komentarz"); }
+      else if(m>=0xE3&&m<=0xEF&&m!==0xEE){ found.push("inne bloki"); }
+      i+=2+L;
+    }
+  } else if(b[0]===0x89&&b[1]===0x50){
+    let i=8;
+    while(i<b.length){
+      const len=((b[i]<<24)|(b[i+1]<<16)|(b[i+2]<<8)|b[i+3])>>>0;
+      const t=String.fromCharCode(b[i+4],b[i+5],b[i+6],b[i+7]);
+      if(t==="eXIf") exifFound(readExif(b.subarray(i+8,i+8+len)),found);
+      else if(t==="tEXt"||t==="zTXt"||t==="iTXt") found.push("tekst / XMP");
+      else if(t==="tIME") found.push("znacznik czasu");
+      i+=12+len;
+    }
+  } else throw new Error("To nie jest JPEG ani PNG");
+  return {found:[...new Set(found)],orientation};
+}
+function stripJpeg(b){
+  let i=2, orientation=1;
+  const kept=[b.subarray(0,2)];
+  while(i<b.length){
+    if(b[i]!==0xFF){ kept.push(b.subarray(i)); break; }
+    const m=b[i+1];
+    if(m===0xFF){i++;continue;}
+    if(m===0xDA){
+      let j=i+2+((b[i+2]<<8)|b[i+3]);
+      while(j<b.length-1&&!(b[j]===0xFF&&b[j+1]===0xD9))j++;
+      kept.push(b.subarray(i,Math.min(j+2,b.length))); break;
+    }
+    if(m===0xD8||(m>=0xD0&&m<=0xD7)||m===0x01){ kept.push(b.subarray(i,i+2)); i+=2; continue; }
+    const L=(b[i+2]<<8)|b[i+3], seg=b.subarray(i,i+2+L);
+    let keep=true;
+    if(m===0xE1){
+      if(seg[4]===0x45&&seg[5]===0x78&&seg[6]===0x69&&seg[7]===0x66)orientation=readExif(seg.subarray(10)).orientation;
+      keep=false;
+    } else if(m===0xE2){ keep=String.fromCharCode(...seg.subarray(4,15))==="ICC_PROFILE";
+    } else if(m===0xE0||m===0xEE){ keep=true;
+    } else if((m>=0xE3&&m<=0xEF)||m===0xFE){ keep=false; }
+    if(keep)kept.push(seg);
+    i+=2+L;
+  }
+  if(orientation>1&&orientation<=8){
+    const pos=(kept[1]&&kept[1][0]===0xFF&&kept[1][1]===0xE0)?2:1;
+    kept.splice(pos,0,new Uint8Array([0xFF,0xE1,0x00,0x22,0x45,0x78,0x69,0x66,0,0,0x49,0x49,0x2A,0,8,0,0,0,1,0,0x12,0x01,3,0,1,0,0,0,orientation,0,0,0,0,0,0,0]));
+  }
+  return new Blob(kept,{type:"image/jpeg"});
+}
+function stripPng(b){
+  const drop=new Set(["tEXt","zTXt","iTXt","eXIf","tIME"]);
+  const kept=[b.subarray(0,8)]; let i=8;
+  while(i<b.length){
+    const len=((b[i]<<24)|(b[i+1]<<16)|(b[i+2]<<8)|b[i+3])>>>0;
+    const t=String.fromCharCode(b[i+4],b[i+5],b[i+6],b[i+7]);
+    const end=i+12+len;
+    if(!drop.has(t))kept.push(b.subarray(i,end));
+    i=end;
+  }
+  return new Blob(kept,{type:"image/png"});
+}
+const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(d){let c=0xFFFFFFFF;for(let i=0;i<d.length;i++)c=CRC[(c^d[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;}
+function makeZip(files){
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0,cdSize=0;
+  for(const f of files){
+    const nm=enc.encode(f.name),d={length:f.size},crc=f.crc;
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);
+    h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+    parts.push(h.buffer,nm,f.blob);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);
+    c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    cd.push(c.buffer,nm);
+    off+=30+nm.length+d.length; cdSize+=46+nm.length;
+  }
+  const e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cdSize,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,e.buffer],{type:"application/zip"});
+}
+/*DOM*/
+async function thumb(blob,img){
+  try{
+    const bm=await createImageBitmap(blob,{resizeWidth:128,resizeQuality:"low"});
+    const c=document.createElement("canvas"); c.width=bm.width; c.height=bm.height;
+    c.getContext("2d").drawImage(bm,0,0); if(bm.close)bm.close();
+    img.src=c.toDataURL("image/jpeg",0.6);
+  }catch(_){}
+}
+function fmt(n){return (n/1048576).toFixed(2)+" MB"}
+function msg(t){$("#msg").textContent=t;}
+function card(file,url,badge){
+  const d=document.createElement("div"); d.className="item";
+  d.innerHTML='<img alt=""><div class="info"><b></b><span></span><small class="tag"></small></div>';
+  if(url)d.querySelector("img").src=url; d.querySelector("b").textContent=file;
+  const bd=document.createElement("span"); bd.className="badge"; bd.textContent=badge; d.querySelector("span").before(bd);
+  $("#list").prepend(d); return d;
+}
+function verdict(el,found,prefix){
+  el.className="tag "+(found.length?"bad":"ok");
+  el.textContent=found.length?prefix+found.join(", "):"Czysto: brak lokalizacji, modelu telefonu i daty.";
+}
+$("#f").addEventListener("change",async e=>{
+  const files=[...e.target.files]; let n=0;
+  for(const file of files){
+    n++; msg("Przetwarzam "+n+" z "+files.length+"…"); await new Promise(r=>setTimeout(r,30));
+    try{
+      const b=new Uint8Array(await file.arrayBuffer());
+      const before=checkBytes(b);
+      const isPng=b[0]===0x89&&b[1]===0x50;
+      const blob=isPng?stripPng(b):stripJpeg(b);
+      const ob=new Uint8Array(await blob.arrayBuffer()); const afterCheck=checkBytes(ob); const crc=crc32(ob);
+      const base=file.name.replace(/\.[^.]+$/,"");
+      const name=base+"_czyste."+(isPng?"png":"jpg");
+      const url=URL.createObjectURL(blob);
+      const r={blob,name,url,crc,size:blob.size,file:new File([blob],name,{type:blob.type})};
+      results.push(r);
+      const d=card(name,"","czyszczenie"); thumb(blob,d.querySelector("img"));
+      d.querySelector(".info span:not(.badge)").textContent=fmt(file.size)+" → "+fmt(blob.size);
+      const tag=d.querySelector(".tag");
+      const was=before.found.length?"Usunięto: "+before.found.join(", ")+". ":"Nie było danych do usunięcia. ";
+      tag.className="tag "+(afterCheck.found.length?"bad":"ok");
+      tag.textContent=was+(afterCheck.found.length?"Uwaga, zostało: "+afterCheck.found.join(", "):"Po czyszczeniu: czysto ✓");
+      const a=document.createElement("a"); a.href="#"; a.textContent="Zapisz";
+      a.addEventListener("click",ev=>{ev.preventDefault();save([r]);});
+      d.appendChild(a);
+    }catch(err){ card(file.name,"","błąd").querySelector(".tag").textContent=err.message; }
+  }
+  msg(results.length?"Gotowe: "+results.length+" zdjęć.":"");
+  if(results.length)$("#acts").style.display="block";
+  e.target.value="";
+});
+$("#c").addEventListener("change",async e=>{
+  const files=[...e.target.files]; let n=0;
+  for(const file of files){
+    n++; msg("Sprawdzam "+n+" z "+files.length+"…");
+    const url=URL.createObjectURL(file);
+    const d=card(file.name,"","sprawdzanie"); thumb(file,d.querySelector("img")); URL.revokeObjectURL(url);
+    d.querySelector(".info span:not(.badge)").textContent=fmt(file.size);
+    try{
+      const c=checkBytes(new Uint8Array(await file.arrayBuffer()));
+      verdict(d.querySelector(".tag"),c.found,"Znaleziono: ");
+    }catch(err){ d.querySelector(".tag").textContent=err.message; }
+  }
+  msg("Sprawdzono: "+files.length+" zdjęć. Nic nie zostało zmienione.");
+  e.target.value="";
+});
+$("#f").addEventListener("click",()=>msg("Wybierz zdjęcia i poczekaj, aż iPhone je przygotuje…"));
+$("#c").addEventListener("click",()=>msg("Wybierz zdjęcia i poczekaj, aż iPhone je przygotuje…"));
+async function save(list){
+  const files=list.map(r=>r.file);
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){
+      await navigator.share({files});
+      msg("Gotowe: "+files.length+" zdjęć.");
+      return;
+    }
+  }catch(err){ if(err&&err.name==="AbortError")return; }
+  showOverlay(list);
+}
+$("#saveAll").addEventListener("click",()=>save(results));
+$("#zipAll").addEventListener("click",()=>{
+  try{
+    const used=new Set(),files=[];
+    for(const r of results){
+      let nm=r.name,k=1; while(used.has(nm)){nm=r.name.replace(/(\.[^.]+)$/,"_"+(++k)+"$1");} used.add(nm);
+      files.push({name:nm,blob:r.blob,size:r.size,crc:r.crc});
+    }
+    const url=URL.createObjectURL(makeZip(files));
+    const a=document.createElement("a");
